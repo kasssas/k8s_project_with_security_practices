@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: db-ns
+spec:
+  serviceName: "postgres"
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+      annotations:
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/role: "db-role"
+        
+        # Inject config as a file to be sourced
+        vault.hashicorp.com/agent-inject-secret-postgres-config: "kv/data/db/postgres"
+        vault.hashicorp.com/agent-inject-template-postgres-config: |
+          {{- with secret "kv/data/db/postgres" -}}
+          export POSTGRES_USER="{{ .Data.data.POSTGRES_USER }}"
+          export POSTGRES_PASSWORD="{{ .Data.data.POSTGRES_PASSWORD }}"
+          {{- end }}
+    spec:
+      serviceAccountName: db-sa
+      containers:
+      - name: postgres
+        image: postgres:15-alpine
+        command: ["sh", "-c"]
+        args:
+          - |
+            . /vault/secrets/postgres-config
+            docker-entrypoint.sh postgres
+        ports:
+        - containerPort: 5432
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+        envFrom:
+        - configMapRef:
+            name: db-config # Needs to be created in db-ns

@@ -1,0 +1,85 @@
+# =============================================================================
+# Frontend Helm Chart - values.yaml
+# =============================================================================
+
+# Namespace configuration
+namespace: frontend-ns
+
+# Deployment configuration
+replicaCount: 1
+
+image:
+  repository: mostafakassas55/kubernetes
+  tag: frontend1
+  pullPolicy: Always
+
+autoscaling:
+  enabled: true
+  minReplicas: 1
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 50
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 200m
+    memory: 256Mi
+
+# Container port
+containerPort: 80
+
+# Service configuration
+service:
+  type: ClusterIP
+  port: 80
+
+# Ingress configuration
+ingress:
+  enabled: true
+  className: nginx
+  host: frontend.nti.com
+  path: /
+  pathType: Prefix
+
+# Network Policy configuration
+networkPolicy:
+  enabled: true
+  ingressNamespace: ingress-nginx
+
+# =============================================================================
+# TLS Configuration
+# =============================================================================
+# IMPORTANT: Provide base64-encoded certificate and key values
+tls:
+  enabled: true
+  secretName: frontend-tls-secret
+  # Base64-encoded TLS certificate - replace with your certificate
+  crt: "" # add your tls.crt  
+   # Base64-encoded TLS private key - replace with your key
+  key: "" # add your tls.key
+# =============================================================================
+# Image Pull Secrets Configuration
+# =============================================================================
+# IMPORTANT: Replace the password before deploying!
+# Password can be passed via CLI: --set imageCredentials.password=YOUR_PASSWORD
+# Or via ArgoCD/CI pipeline secrets
+imageCredentials:
+  enabled: true
+  name: regcred
+  registry: "https://index.docker.io/v1/"
+  username: "mostafakassas55"
+  password: ""  # Passed via CLI or ArgoCD - DO NOT commit real password!
+  email: ""
+
+# Resource Quota
+resourceQuota:
+  enabled: true
+  hard:
+    pods: "10"
+    requests.cpu: "1"
+    requests.memory: 1Gi
+    limits.cpu: "2"
+    limits.memory: 2Gi
+

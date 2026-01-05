@@ -1,0 +1,97 @@
+# =============================================================================
+# Backend Helm Chart - values.yaml
+# =============================================================================
+
+# Namespace configuration
+namespace: backend-ns
+
+# Deployment configuration
+replicaCount: 1
+
+image:
+  repository: mostafakassas55/kubernetes
+  tag: backend1
+  pullPolicy: IfNotPresent
+
+autoscaling:
+  enabled: true
+  minReplicas: 1
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 50
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 200m
+    memory: 256Mi
+
+# Init container for waiting on services
+initContainer:
+  image: busybox
+  pullPolicy: IfNotPresent
+
+# Container port
+containerPort: 5000
+
+# Service configuration
+service:
+  type: ClusterIP
+  port: 5000
+
+# Database namespace (for constructing service addresses)
+dbNamespace: db-ns
+
+# ConfigMap configuration (app-config)
+config:
+  redisHost: redis-0.redis.db-ns.svc.cluster.local
+  redisPort: "6379"
+  postgresHost: postgres-0.postgres.db-ns.svc.cluster.local
+  postgresPort: "5432"
+  postgresDb: appdb
+
+# Secret configuration (app-secret)
+secrets:
+  redisPassword: redispass
+  postgresUser: appuser
+  postgresPassword: apppass
+  redisHost: redis-0.redis.db-ns.svc.cluster.local
+
+# Network Policy configuration
+networkPolicy:
+  enabled: true
+  frontendNamespace: frontend-ns
+  ingressNamespace: ingress-nginx
+
+# =============================================================================
+# Image Pull Secrets Configuration
+# =============================================================================
+# IMPORTANT: Replace the password before deploying!
+# Password can be passed via CLI: --set imageCredentials.password=YOUR_PASSWORD
+# Or via ArgoCD/CI pipeline secrets
+imageCredentials:
+  enabled: true
+  name: regcred
+  registry: "https://index.docker.io/v1/"
+  username: "mostafakassas55"
+  password: ""  # Passed via CLI or ArgoCD - DO NOT commit real password!
+  email: ""
+
+# Resource Quota
+resourceQuota:
+  enabled: true
+  hard:
+    pods: "10"
+    requests.cpu: "1"
+    requests.memory: 1Gi
+    limits.cpu: "2"
+    limits.memory: 2Gi
+
+vault:
+  enabled: true
+  annotations:
+    agentInject: "true"
+    agentInjectEnv: "true"
+
+

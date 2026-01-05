@@ -1,0 +1,93 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "backend.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "backend.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "backend.selectorLabels" . | nindent 8 }}
+      {{- if .Values.vault.enabled }}
+      annotations:
+        vault.hashicorp.com/agent-inject: {{ .Values.vault.annotations.agentInject | quote }}
+        vault.hashicorp.com/role: "backend-role"
+        vault.hashicorp.com/agent-inject-env: {{ .Values.vault.annotations.agentInjectEnv | quote }}
+        
+        vault.hashicorp.com/agent-inject-secret-POSTGRES_USER: "kv/data/backend/postgres"
+        vault.hashicorp.com/agent-inject-template-POSTGRES_USER: |
+          {{- with secret "kv/data/backend/postgres" -}}
+          {{ .Data.data.POSTGRES_USER }}
+          {{- end }}
+        
+        vault.hashicorp.com/agent-inject-secret-POSTGRES_PASSWORD: "kv/data/backend/postgres"
+        vault.hashicorp.com/agent-inject-template-POSTGRES_PASSWORD: |
+          {{- with secret "kv/data/backend/postgres" -}}
+          {{ .Data.data.POSTGRES_PASSWORD }}
+          {{- end }}
+        
+        vault.hashicorp.com/agent-inject-secret-REDIS_PASSWORD: "kv/data/backend/redis"
+        vault.hashicorp.com/agent-inject-template-REDIS_PASSWORD: |
+          {{- with secret "kv/data/backend/redis" -}}
+          {{ .Data.data.REDIS_PASSWORD }}
+          {{- end }}
+
+        vault.hashicorp.com/agent-inject-secret-REDIS_HOST: "kv/data/backend/redis"
+        vault.hashicorp.com/agent-inject-template-REDIS_HOST: |
+          {{- with secret "kv/data/backend/redis" -}}
+          {{ .Data.data.REDIS_HOST }}
+          {{- end }}
+      {{- end }}
+    spec:
+      serviceAccountName: backend-sa
+      {{- if .Values.imageCredentials.enabled }}
+      imagePullSecrets:
+      - name: {{ .Values.imageCredentials.name }}
+      {{- end }}
+      initContainers:
+      - name: wait-for-services
+        image: {{ .Values.initContainer.image }}
+        imagePullPolicy: {{ .Values.initContainer.pullPolicy }}
+        command:
+          - sh
+          - -c
+          - |
+            echo "Waiting for Redis..."
+            # Check Redis in db-ns
+            until nc -z {{ .Values.config.redisHost }} {{ .Values.config.redisPort }}; do
+              echo "Waiting for Redis..."
+              sleep 2
+            done
+            echo "Redis is up!"
+
+            echo "Waiting for Postgres..."
+            # Check Postgres in db-ns
+            until nc -z {{ .Values.config.postgresHost }} {{ .Values.config.postgresPort }}; do
+              echo "Waiting for Postgres..."
+              sleep 2
+            done
+            echo "Postgres is up!"
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 100m
+            memory: 128Mi
+      containers:
+      - name: backend
+        image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        resources:
+          {{- toYaml .Values.resources | nindent 10 }}
+        ports:
+        - containerPort: {{ .Values.containerPort }}
+        envFrom:
+        - configMapRef:
+            name: app-config

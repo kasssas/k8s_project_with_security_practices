@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "db.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ .Values.redis.serviceName | quote }}
+  replicas: {{ .Values.redis.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "db.redisSelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "db.redisSelectorLabels" . | nindent 8 }}
+      {{- if .Values.vault.enabled }}
+      annotations:
+        vault.hashicorp.com/agent-inject: {{ .Values.vault.annotations.agentInject | quote }}
+        vault.hashicorp.com/role: "db-role"
+        
+        # Inject config as a file
+        vault.hashicorp.com/agent-inject-secret-redis-config: "kv/data/db/redis"
+        vault.hashicorp.com/agent-inject-template-redis-config: |
+          {{- with secret "kv/data/db/redis" -}}
+          export REDIS_PASSWORD="{{ .Data.data.REDIS_PASSWORD }}"
+          {{- end }}
+      {{- end }}
+    spec:
+      serviceAccountName: db-sa
+      containers:
+      - name: redis
+        image: {{ .Values.redis.image.repository }}:{{ .Values.redis.image.tag }}
+        ports:
+        - containerPort: {{ .Values.redis.port }}
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+        command: ["sh", "-c"]
+        args:
+          - |
+            . /vault/secrets/redis-config
+            redis-server --requirepass "$REDIS_PASSWORD"
+        env: []
